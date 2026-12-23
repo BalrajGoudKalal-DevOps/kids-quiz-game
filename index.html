@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Animal Sound Quiz</title>
+<style>
+    body {
+        font-family: Arial, Helvetica, sans-serif;
+        background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+        text-align: center;
+        margin: 0;
+        padding: 0;
+        overflow-x: hidden;
+    }
+    #game {
+        margin-top: 50px;
+    }
+    #emoji {
+        font-size: 120px;
+        margin: 20px;
+    }
+    .btn {
+        display: inline-block;
+        margin: 10px;
+        padding: 15px 25px;
+        font-size: 1.2rem;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        background: #4caf50;
+        color: white;
+        transition: transform .1s ease;
+    }
+    .btn.wrong {
+        animation: shake 0.3s;
+    }
+    @keyframes shake {
+        0% { transform: translateX(0); }
+        25% { transform: translateX(-5px); }
+        50% { transform: translateX(5px); }
+        75% { transform: translateX(-5px); }
+        100% { transform: translateX(0); }
+    }
+    #scoreBoard {
+        font-size: 1.5rem;
+        margin-top: 30px;
+    }
+    #confettiCanvas {
+        position: fixed;
+        top:0; left:0;
+        pointer-events:none;
+        width:100%;
+        height:100%;
+    }
+</style>
+</head>
+<body>
+<canvas id="confettiCanvas"></canvas>
+
+<div id="game">
+    <div id="emoji">🐶</div>
+    <div id="buttons"></div>
+    <div id="scoreBoard"></div>
+</div>
+
+<script>
+/* ---------- Data ---------- */
+const items = [
+    {name: "Dog", emoji: "🐶"}, {name: "Cat", emoji: "🐱"}, {name: "Cow", emoji: "🐮"}, {name: "Pig", emoji: "🐷"},
+    {name: "Chicken", emoji: "🐔"}, {name: "Chick", emoji: "🐥"}, {name: "Horse", emoji: "🐴"}, {name: "Sheep", emoji: "🐑"},
+    {name: "Goat", emoji: "🐐"}, {name: "Duck", emoji: "🦆"}, {name: "Lion", emoji: "🦁"}, {name: "Tiger", emoji: "🐯"},
+    {name: "Giraffe", emoji: "🦒"}, {name: "Elephant", emoji: "🐘"}, {name: "Zebra", emoji: "🦓"}, {name: "Gorilla", emoji: "🦍"},
+    {name: "Rhino", emoji: "🦏"}, {name: "Hippo", emoji: "🦛"}, {name: "Snake", emoji: "🐍"}, {name: "Turtle", emoji: "🐢"},
+    {name: "Crocodile", emoji: "🐊"}, {name: "Lizard", emoji: "🦎"}, {name: "Eagle", emoji: "🦅"}, {name: "Owl", emoji: "🦉"},
+    {name: "Parrot", emoji: "🦜"}, {name: "Penguin", emoji: "🐧"}, {name: "Flamingo", emoji: "🦩"}, {name: "Car", emoji: "🚗"},
+    {name: "SUV", emoji: "🚙"}, {name: "Taxi", emoji: "🚕"}, {name: "Bus", emoji: "🚌"}, {name: "Race Car", emoji: "🏎️"},
+    {name: "Police Car", emoji: "🚓"}, {name: "Ambulance", emoji: "🚑"}, {name: "Fire Truck", emoji: "🚒"}, {name: "Tractor", emoji: "🚜"},
+    {name: "Bike", emoji: "🚲"}, {name: "Motorcycle", emoji: "🏍️"}, {name: "Airplane", emoji: "✈️"}, {name: "Rocket", emoji: "🚀"},
+    {name: "Ship", emoji: "🚢"}
+];
+
+let round = 0;
+let score = 0;
+let used = [];
+
+
+/* ---------- Sound (Web Audio API) ---------- */
+function playHappySound() {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(440, ctx.currentTime); // A4
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+
+    oscillator.connect(gain).connect(ctx.destination);
+    oscillator.start();
+    oscillator.stop(ctx.currentTime + 0.5);
+}
+
+/* ---------- Confetti ---------- */
+const confettiCanvas = document.getElementById('confettiCanvas');
+const confettiCtx = confettiCanvas.getContext('2d');
+let confettiParticles = [];
+
+function resizeCanvas() {
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function createConfetti() {
+    const colors = ["#FFC107", "#FF5722", "#4CAF50", "#2196F3", "#9C27B0"];
+    for (let i = 0; i < 80; i++) {
+        confettiParticles.push({
+            x: Math.random() * confettiCanvas.width,
+            y: -20,
+            r: Math.random() * 6 + 4,
+            d: Math.random() * 4 + 4,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            tilt: Math.random() * 10 - 10,
+            tiltAngleIncremental: (Math.random() * 0.07) + .05,
+            tiltAngle: 0
+        });
+    }
+}
+function drawConfetti() {
+    confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+    confettiParticles.forEach((p, idx) => {
+        p.tiltAngle += p.tiltAngleIncremental;
+        p.y += (Math.cos(0.5 + p.d) + 3 + p.d) * 0.5;
+        p.x += Math.sin(0.01);
+        p.tilt = Math.sin(p.tiltAngle) * 15;
+
+        confettiCtx.beginPath();
+        confettiCtx.lineWidth = p.r;
+        confettiCtx.strokeStyle = p.color;
+        confettiCtx.moveTo(p.x + p.tilt + p.r, p.y);
+        confettiCtx.lineTo(p.x + p.tilt, p.y + p.tilt + p.r);
+        confettiCtx.stroke();
+        if (p.y > confettiCanvas.height) confettiParticles.splice(idx, 1);
+    });
+    if (confettiParticles.length) requestAnimationFrame(drawConfetti);
+}
+
+/* ---------- Game Logic ---------- */
+function shuffle(arr) {
+    return arr.sort(() => Math.random() - 0.5);
+}
+function nextRound() {
+    if (round >= 10) {
+        endGame();
+        return;
+    }
+    round++;
+    document.getElementById('scoreBoard').textContent = `Round ${round} / 10 — Score: ${score}`;
+    // pick a new item not used before (if possible)
+    let item;
+    do {
+        item = items[Math.floor(Math.random() * items.length)];
+    } while (used.includes(item.name) && used.length < items.length);
+    used.push(item.name);
+
+    // show emoji
+    document.getElementById('emoji').textContent = item.emoji;
+
+    // prepare options
+    const options = [item.name];
+    while (options.length < 4) {
+        const cand = items[Math.floor(Math.random() * items.length)].name;
+        if (!options.includes(cand)) options.push(cand);
+    }
+    shuffle(options);
+
+    // render buttons
+    const btnDiv = document.getElementById('buttons');
+    btnDiv.innerHTML = '';
+    options.forEach(name => {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = name;
+        btn.onclick = () => checkAnswer(name, item.name, btn);
+        btnDiv.appendChild(btn);
+    });
+}
+function checkAnswer(selected, correct, btn) {
+    if (selected === correct) {
+        // correct
+        score++;
+        showStars();
+        playHappySound();
+        createConfetti();
+        drawConfetti();
+        // short pause then next round
+        setTimeout(() => {
+            confettiParticles = []; // clear
+            nextRound();
+        }, 1500);
+    } else {
+        // wrong – shake button
+        btn.classList.add('wrong');
+        setTimeout(() => btn.classList.remove('wrong'), 600);
+    }
+}
+function showStars() {
+    const star = document.createElement('span');
+    star.textContent = '⭐';
+    star.style.fontSize = '2rem';
+    star.style.position = 'absolute';
+    star.style.left = Math.random() * (window.innerWidth - 30) + 'px';
+    star.style.top = Math.random() * (window.innerHeight - 30) + 'px';
+    document.body.appendChild(star);
+    setTimeout(() => star.remove(), 1200);
+}
+function endGame() {
+    document.getElementById('game').innerHTML = `
+        <h1>Game Over!</h1>
+        <p>Your final score: <strong>${score} / 10</strong></p>
+        <button class="btn" id="restartBtn">Play Again</button>
+    `;
+    document.getElementById('restartBtn').onclick = () => location.reload();
+}
+
+/* ---------- Start ---------- */
+nextRound();
+</script>
+</body>
+</html>
