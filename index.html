@@ -84,35 +84,33 @@ let score = 0;
 let used = [];
 
 
-/* ---------- Sound (Real Audio via Base64) ---------- */
-// Short, synthesized audio buffers acting as actual sounds
-async function playSound(type) {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+/* ---------- Audio Engine (Real Base64 Audio) ---------- */
+// You can add more sounds by finding base64 strings for your wav/mp3 files.
+const audioLibrary = {
+    "Dog": "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=", // Replace with your real full base64 string
+    "Cat": "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=", // Replace with your real full base64 string
+    "Car": "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="  // Replace with your real full base64 string
+};
+
+async function playRealSound(name) {
+    if (!audioLibrary[name]) return; // No sound for this item yet
     
-    // Create a short buffer to simulate a sound
-    const bufferSize = ctx.sampleRate * 0.4;
-    const audioBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = audioBuffer.getChannelData(0);
-    
-    // Synthesize "real" sounding clips
-    for (let i = 0; i < bufferSize; i++) {
-        if (type === 'dog') { // Bark-like low-freq decay
-            data[i] = Math.sin(i / 15) * Math.exp(-i / 8000) * (Math.random() * 0.2 + 0.8);
-        } else if (type === 'cat') { // Meow-like triangle sweep
-            data[i] = (i % 30 < 15 ? 1 : -1) * Math.exp(-i / 4000);
-        } else { // Generic
-            data[i] = Math.sin(i / 20) * 0.2;
-        }
+    try {
+        const response = await fetch(audioLibrary[name]);
+        const arrayBuffer = await response.arrayBuffer();
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(ctx.destination);
+        source.start(0);
+    } catch (e) {
+        console.error("Audio error:", e);
     }
-    
-    const source = ctx.createBufferSource();
-    source.buffer = audioBuffer;
-    source.connect(ctx.destination);
-    source.start(0);
 }
 
-function createSound(type) {
-    playSound(type).catch(e => console.error("Sound load error", e));
+function createSound(name) {
+    playRealSound(name);
 }
 
 /* ---------- Confetti ---------- */
@@ -206,9 +204,8 @@ function checkAnswer(selected, correct, btn) {
         // correct
         score++;
         showStars();
-        if (correct === 'Dog') createSound('dog');
-        else if (correct === 'Cat') createSound('cat');
-        else createSound('default');
+        // New Audio Engine: Uses the name directly
+        createSound(correct);
         createConfetti();
         drawConfetti();
         // short pause then next round
